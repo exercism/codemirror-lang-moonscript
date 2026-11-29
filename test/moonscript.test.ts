@@ -178,7 +178,8 @@ describe('MoonScript Language Support Plugin', () => {
         extensions: [moonscript()]
       });
 
-      const view = new EditorView({ state });
+      // The lint source only reads the view's state, and a real EditorView needs a DOM.
+      const view = { state } as EditorView;
       const diagnostics = moonscriptLintSource(view);
 
       assert.ok(diagnostics.length > 0);
