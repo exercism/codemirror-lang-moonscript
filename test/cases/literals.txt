@@ -1,0 +1,69 @@
+# Numbers, booleans and nil
+
+values = {42, 3.14, 0xFF, 1e-3, true, false, nil}
+
+==>
+
+Program(Assignment(VariableDefinition,"=",TableExpression("{",Number,",",Number,",",Number,",",Number,",",Boolean,",",Boolean,",",Nil,"}")))
+
+# Strings with interpolation and escapes
+
+greeting = "Hello, #{name}!\n"
+plain = 'it\'s'
+
+==>
+
+Program(Assignment(VariableDefinition,"=",String(Interpolation(InterpolationStart,VariableName,InterpolationEnd),Escape)),Assignment(VariableDefinition,"=",String))
+
+# Long strings and comments
+
+-- a line comment
+text = [[
+two lines]]
+--[==[ a block
+comment ]==]
+
+==>
+
+Program(LineComment,Assignment(VariableDefinition,"=",String(LongString)),BlockComment)
+
+# Tables with keys, shorthand keys and computed keys
+
+t = {
+  a: 1
+  "b": 2
+  [3]: 4
+  :c
+  then: 5
+}
+
+==>
+
+Program(Assignment(VariableDefinition,"=",TableExpression("{",Property(PropertyDefinition,":",Number),Property(String,":",Number),Property("[",Number,"]",":",Number),ShorthandProperty(":",VariableName),Property(PropertyDefinition,":",Number),"}")))
+
+# Implicit table on several lines
+
+PERIOD =
+  Mercury: 0.2408467
+  Venus: 0.61519726
+
+==>
+
+Program(Assignment(VariableDefinition,"=",TableBlock(Property(PropertyDefinition,":",Number),Property(PropertyDefinition,":",Number))))
+
+# Implicit table on one line
+
+opener = ']': '[', '}': '{'
+
+==>
+
+Program(Assignment(VariableDefinition,"=",ImplicitObject(Property(String,":",String),",",Property(String,":",String))))
+
+# Self and class members
+
+print @, @@, @name, @@count
+
+==>
+
+Program(ExpressionStatement(ImplicitCall(VariableName,ImplicitArgs(Self("@"),",",Self("@@"),",",SelfMember("@",PropertyName),",",SelfMember("@",PropertyName)))))
+

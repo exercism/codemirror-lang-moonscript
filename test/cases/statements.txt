@@ -1,0 +1,74 @@
+# Assignment to several names
+
+a, b = 1, 2
+t[i], t[j] = t[j], t[i]
+
+==>
+
+Program(Assignment(VariableDefinition,",",VariableDefinition,"=",Number,",",Number),Assignment(IndexExpression(VariableName,"[",VariableName,"]"),",",IndexExpression(VariableName,"[",VariableName,"]"),"=",IndexExpression(VariableName,"[",VariableName,"]"),",",IndexExpression(VariableName,"[",VariableName,"]")))
+
+# Update operators
+
+result ..= 'Pling'
+count += 1
+x or= 0
+
+==>
+
+Program(Update(VariableName,UpdateOp,String),Update(VariableName,UpdateOp,Number),Update(VariableName,UpdateOp,Number))
+
+# Destructuring assignment
+
+{ :hour, :minute } = argument
+{name, grade} = student
+
+==>
+
+Program(Assignment(TableExpression("{",ShorthandProperty(":",VariableName),",",ShorthandProperty(":",VariableName),"}"),"=",VariableName),Assignment(TableExpression("{",VariableName,",",VariableName,"}"),"=",VariableName))
+
+# Local, export and import
+
+local *
+local count
+export a, b = 1, 2
+import insert, \remove from table
+
+==>
+
+Program(LocalStatement(local,"*"),LocalStatement(local,VariableDefinition),ExportStatement(export,VariableDefinition,",",VariableDefinition,"=",Number,",",Number),ImportStatement(import,VariableDefinition,",","\\",VariableDefinition,from,VariableName))
+
+# Return, break and continue
+
+return 2 if n == 1
+continue unless sieve[p - 2]
+break
+
+==>
+
+Program(ReturnStatement(return,Number),IfDecorator(if,BinaryExpression(VariableName,CompareOp,Number)),ContinueStatement(continue),IfDecorator(unless,IndexExpression(VariableName,"[",BinaryExpression(VariableName,ArithOp,Number),"]")),BreakStatement(break))
+
+# Return with no value and a decorator
+
+return if @fiveOfAKind!
+
+==>
+
+Program(ReturnStatement(return),IfDecorator(if,CallExpression(SelfMember("@",PropertyName),"!")))
+
+# Statement decorators
+
+result ..= 'Pling' if num % 3 == 0 else ''
+count += 1 for _ in pairs suits
+
+==>
+
+Program(Update(VariableName,UpdateOp,String),IfDecorator(if,BinaryExpression(BinaryExpression(VariableName,ArithOp,Number),CompareOp,Number),else,String),Update(VariableName,UpdateOp,Number),CompFor(for,VariableDefinition,in,ImplicitCall(VariableName,ImplicitArgs(VariableName))))
+
+# Assignment of several targets in a one-line body
+
+add: (minutes) => @hour, @minute = normalize @hour, @minute + minutes
+
+==>
+
+Program(ImplicitObject(Property(PropertyDefinition,":",Function(ParamList("(",VariableDefinition,")"),"=>",Assignment(SelfMember("@",PropertyName),",",SelfMember("@",PropertyName),"=",ImplicitCall(VariableName,ImplicitArgs(SelfMember("@",PropertyName),",",BinaryExpression(SelfMember("@",PropertyName),ArithOp,VariableName))))))))
+

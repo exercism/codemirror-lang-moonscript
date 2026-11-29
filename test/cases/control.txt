@@ -1,0 +1,138 @@
+# If, elseif and else
+
+if a
+  x!
+elseif b = find c
+  y b
+else
+  z!
+
+==>
+
+Program(ExpressionStatement(IfExpression(if,VariableName,Block(ExpressionStatement(CallExpression(VariableName,"!"))),elseif,VariableDefinition,"=",ImplicitCall(VariableName,ImplicitArgs(VariableName)),Block(ExpressionStatement(ImplicitCall(VariableName,ImplicitArgs(VariableName)))),else,Block(ExpressionStatement(CallExpression(VariableName,"!"))))))
+
+# One-line if with then and else
+
+y = if a then b else c
+
+==>
+
+Program(Assignment(VariableDefinition,"=",IfExpression(if,VariableName,then,VariableName,else,VariableName)))
+
+# If with a return on the same line
+
+if #garden < 1 return garden
+
+==>
+
+Program(ExpressionStatement(IfExpression(if,BinaryExpression(UnaryExpression("#",VariableName),CompareOp,Number),ReturnStatement(return,VariableName))))
+
+# A comment before else
+
+if a
+  b
+-- the other case
+else
+  c
+
+==>
+
+Program(ExpressionStatement(IfExpression(if,VariableName,Block(ExpressionStatement(VariableName)),LineComment,else,Block(ExpressionStatement(VariableName)))))
+
+# Unless
+
+unless done
+  work!
+
+==>
+
+Program(ExpressionStatement(IfExpression(unless,VariableName,Block(ExpressionStatement(CallExpression(VariableName,"!"))))))
+
+# Switch with when and else
+
+@value = switch face
+  when 'A' then 14
+  when 'K', 'Q' then 13
+  else tonumber face
+
+==>
+
+Program(Assignment(SelfMember("@",PropertyName),"=",SwitchExpression(switch,VariableName,SwitchBody(WhenClause(when,String,then,Number),WhenClause(when,String,",",String,then,Number),ElseClause(else,ImplicitCall(VariableName,ImplicitArgs(VariableName)))))))
+
+# Numeric for loop
+
+for i = 1, #instructions, 2
+  print i
+
+==>
+
+Program(ExpressionStatement(ForExpression(for,VariableDefinition,"=",Number,",",UnaryExpression("#",VariableName),",",Number,Block(ExpressionStatement(ImplicitCall(VariableName,ImplicitArgs(VariableName)))))))
+
+# For loop over a list and over pairs
+
+for letter in *letters
+  print letter
+for score, letters in pairs legacy
+  print score
+
+==>
+
+Program(ExpressionStatement(ForExpression(for,VariableDefinition,in,Splat("*",VariableName),Block(ExpressionStatement(ImplicitCall(VariableName,ImplicitArgs(VariableName)))))),ExpressionStatement(ForExpression(for,VariableDefinition,",",VariableDefinition,in,ImplicitCall(VariableName,ImplicitArgs(VariableName)),Block(ExpressionStatement(ImplicitCall(VariableName,ImplicitArgs(VariableName)))))))
+
+# For loop with a destructured name
+
+for {x, y} in *dominoes
+  print x
+
+==>
+
+Program(ExpressionStatement(ForExpression(for,TableExpression("{",VariableName,",",VariableName,"}"),in,Splat("*",VariableName),Block(ExpressionStatement(ImplicitCall(VariableName,ImplicitArgs(VariableName)))))))
+
+# For loop as a value
+
+return for c in *candidates
+  continue if c == word
+  c
+
+==>
+
+Program(ReturnStatement(return,ForExpression(for,VariableDefinition,in,Splat("*",VariableName),Block(ContinueStatement(continue),IfDecorator(if,BinaryExpression(VariableName,CompareOp,VariableName)),ExpressionStatement(VariableName)))))
+
+# While loop with an assignment
+
+while line = read!
+  print line
+
+==>
+
+Program(ExpressionStatement(WhileExpression(while,VariableDefinition,"=",CallExpression(VariableName,"!"),Block(ExpressionStatement(ImplicitCall(VariableName,ImplicitArgs(VariableName)))))))
+
+# With
+
+with t
+  .min = 0
+  \reset!
+
+==>
+
+Program(ExpressionStatement(WithExpression(with,VariableName,Block(Assignment(WithMember(".",PropertyName),"=",Number),ExpressionStatement(WithMember("\\",PropertyName,"!"))))))
+
+# Do
+
+do
+  x = 1
+
+==>
+
+Program(ExpressionStatement(DoExpression(do,Block(Assignment(VariableDefinition,"=",Number)))))
+
+# List and table comprehensions
+
+names = [name for name, grade in pairs @directory when grade == desired]
+suits = {card.suit, true for card in *@cards}
+result = [[size * size for _ = 1, size] for _ = 1, size]
+
+==>
+
+Program(Assignment(VariableDefinition,"=",ListComprehension("[",VariableName,CompFor(for,VariableDefinition,",",VariableDefinition,in,ImplicitCall(VariableName,ImplicitArgs(SelfMember("@",PropertyName))),WhenClause(when,BinaryExpression(VariableName,CompareOp,VariableName))),"]")),Assignment(VariableDefinition,"=",TableExpression("{",MemberExpression(VariableName,".",PropertyName),",",Boolean,CompFor(for,VariableDefinition,in,Splat("*",SelfMember("@",PropertyName))),"}")),Assignment(VariableDefinition,"=",ListComprehension("[",ListComprehension("[",BinaryExpression(VariableName,ArithOp,VariableName),CompFor(for,VariableDefinition,"=",Number,",",VariableName),"]"),CompFor(for,VariableDefinition,"=",Number,",",VariableName),"]")))
+

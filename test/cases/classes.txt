@@ -1,0 +1,34 @@
+# Class with a constructor and methods
+
+class Clock
+  new: (argument) =>
+    @_min = @normalize argument
+
+  normalize: (minutes) =>
+    minutes % 1440
+
+==>
+
+Program(ExpressionStatement(ClassDeclaration(class,VariableDefinition,ClassBody(ImplicitObject(Property(PropertyDefinition,":",Function(ParamList("(",VariableDefinition,")"),"=>",Block(Assignment(SelfMember("@",PropertyName),"=",ImplicitCall(SelfMember("@",PropertyName),ImplicitArgs(VariableName))))))),ImplicitObject(Property(PropertyDefinition,":",Function(ParamList("(",VariableDefinition,")"),"=>",Block(ExpressionStatement(BinaryExpression(VariableName,ArithOp,Number))))))))))
+
+# Class with a parent and a class field
+
+class Child extends Parent
+  @count: 0
+  new: (name) =>
+    super name
+    @@count += 1
+
+==>
+
+Program(ExpressionStatement(ClassDeclaration(class,VariableDefinition,extends,VariableName,ClassBody(ImplicitObject(Property(SelfMember("@",PropertyName),":",Number)),ImplicitObject(Property(PropertyDefinition,":",Function(ParamList("(",VariableDefinition,")"),"=>",Block(ExpressionStatement(ImplicitCall(super,ImplicitArgs(VariableName))),Update(SelfMember("@",PropertyName),UpdateOp,Number)))))))))
+
+# Exported class
+
+export class Point
+  x: 0
+
+==>
+
+Program(ExportStatement(export,ClassDeclaration(class,VariableDefinition,ClassBody(ImplicitObject(Property(PropertyDefinition,":",Number))))))
+
