@@ -84,9 +84,7 @@ The package exports the following symbols:
 - `moonscriptLanguage`: The CodeMirror 6 `LRLanguage`, with its `languageData`.
 - `moonscriptParser`: The Lezer parser, with highlighting and folding props.
 - `moonscriptIndentService`: The indentation service included by `moonscript()`.
-- `moonscriptStreamParser`: The regex tokenizer that this package used before it had a Lezer grammar. It is deprecated and kept for code that builds a `StreamLanguage` from it.
 - `moonscriptCompletionSource`: Autocompletion provider function for `@codemirror/autocomplete`.
-- `moonscriptFoldService`: The indentation-based fold service from the stream mode. `moonscript()` folds from the syntax tree, so it doesn't include this service.
 - `moonscriptLinter`: Real-time diagnostic linter extension for `@codemirror/lint`.
 - `moonscriptLintSource`: Raw diagnostic source function `(view: EditorView) => Diagnostic[]`.
 
