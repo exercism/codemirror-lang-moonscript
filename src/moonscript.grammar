@@ -299,7 +299,9 @@ Interpolation { InterpolationStart exprList? InterpolationEnd }
 
 nil { @specialize[@name=Nil]<identifier, "nil"> }
 
-VariableName { identifier }
+// `print` and `math` are names like any other, with their own nodes inside
+// so that they can be highlighted as builtins.
+VariableName { identifier | Builtin { builtinName } | StandardModule { moduleName } }
 
 VariableDefinition { defIdentifier }
 
@@ -330,7 +332,7 @@ kw<term> { @specialize[@name={term}]<identifier, term> }
   shorthandColon[@name=":"]
 }
 
-@external tokens definitions from "./tokens" { defIdentifier, targetComma[@name=","], forDo[@name=for], keywordKey, updateKeyword[@name=UpdateOp] }
+@external tokens definitions from "./tokens" { defIdentifier, targetComma[@name=","], forDo[@name=for], keywordKey, updateKeyword[@name=UpdateOp], builtinName, moduleName }
 
 @local tokens {
   stringEnd { '"' }

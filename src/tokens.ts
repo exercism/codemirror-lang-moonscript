@@ -21,6 +21,8 @@ import {
   forDo,
   keywordKey,
   updateKeyword,
+  builtinName,
+  moduleName,
   LongString,
   BlockComment,
   ParenL,
@@ -34,6 +36,7 @@ import {
   space,
   LineComment
 } from './parser.terms';
+import { moonscriptBuiltins, moonscriptStandardModules } from './constants';
 
 const enum Ch {
   Newline = 10,
@@ -454,7 +457,14 @@ export const definitions = new ExternalTokenizer(
       if (input.peek(off) == Ch.Colon && stack.canShift(keywordKey)) input.acceptToken(keywordKey, off);
       return;
     }
-    if (assignedAfter(input, off) && stack.canShift(defIdentifier)) input.acceptToken(defIdentifier, off);
+    if (assignedAfter(input, off)) {
+      if (stack.canShift(defIdentifier)) input.acceptToken(defIdentifier, off);
+      return;
+    }
+    // A builtin used as a key, as in `{type: 1}`, is a plain name.
+    if (input.peek(off) == Ch.Colon) return;
+    if (moonscriptBuiltins.has(word) && stack.canShift(builtinName)) input.acceptToken(builtinName, off);
+    else if (moonscriptStandardModules.has(word) && stack.canShift(moduleName)) input.acceptToken(moduleName, off);
   },
   { contextual: true }
 );

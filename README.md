@@ -8,7 +8,7 @@
 ## Features
 
 - 🌳 **Lezer Grammar**: A full syntax tree for MoonScript, with indentation-based blocks, classes, comprehensions, `switch`, `with`, implicit calls and tables, and statement decorators such as `return x if y`. It parses all of the published Exercism solutions without errors.
-- 🎨 **Syntax Highlighting**: Keywords, strings with interpolation, long strings (`[[ ... ]]`), comments (`--` and `--[[ ... ]]`), numbers, definitions, function calls, instance variables (`@field`, `@@class`), table keys and operators.
+- 🎨 **Syntax Highlighting**: Keywords, strings with interpolation, long strings (`[[ ... ]]`), comments (`--` and `--[[ ... ]]`), numbers, definitions, function calls, builtins such as `print`, standard modules such as `math`, instance variables (`@field`, `@@class`), table keys and operators.
 - ⚡ **Smart Autocompletion**: Integrated completion provider for keywords, standard library namespaces (`math.`, `string.`, `table.`, `io.`, `os.`, `coroutine.`), snippet completions (`class`, `function`, `if`, `while`, `switch`, `for in *`, `with`, `->`), string methods after `\`, the current class's members after `@`, and the names declared in scope at the cursor. Nothing is offered inside strings or comments.
 - 📐 **Indentation & Block Folding**: Folding for blocks, classes, tables and block comments from the syntax tree, and indentation that follows the line before.
 - 🔍 **Syntax Diagnostic Linter**: Built-in linter checking for unclosed strings, bracket/brace mismatches (`()`, `[]`, `{}`), and mixed tab/space indentation.

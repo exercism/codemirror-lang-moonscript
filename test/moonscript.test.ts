@@ -305,7 +305,7 @@ describe('MoonScript Language Support Plugin', () => {
     }
 
     it('highlights keywords, definitions, calls and self members', () => {
-      const doc = 'class Point\n  new: (@x) =>\n    print "made", @x';
+      const doc = 'class Point\n  new: (@x) =>\n    show "made", @x';
       const state = parsed(doc);
       const highlighter = tagHighlighter([
         { tag: t.definitionKeyword, class: 'definition-keyword' },
@@ -320,9 +320,23 @@ describe('MoonScript Language Support Plugin', () => {
       });
       assert.equal(classes['class'], 'definition-keyword');
       assert.equal(classes['Point'], 'class-definition');
-      assert.equal(classes['print'], 'call');
+      assert.equal(classes['show'], 'call');
       assert.equal(classes['x'], 'self');
       assert.equal(classes['"made"'], 'string');
+    });
+
+    it('highlights builtins and standard modules as the stream mode did', () => {
+      const doc = 'print math.floor x\nt = {type: 1}\nlocal type';
+      const state = parsed(doc);
+      const highlighter = tagHighlighter([
+        { tag: t.standard(t.variableName), class: 'builtin' },
+        { tag: t.namespace, class: 'namespace' }
+      ]);
+      const found: string[] = [];
+      highlightTree(syntaxTree(state), highlighter, (from, to, cls) => {
+        found.push(`${doc.slice(from, to)}:${cls}`);
+      });
+      assert.deepEqual(found, ['print:builtin', 'math:namespace']);
     });
 
     it('folds indented blocks and tables', () => {

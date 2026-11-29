@@ -44,6 +44,8 @@ export const moonscriptParser = parser.configure({
       LineComment: t.lineComment,
       BlockComment: t.blockComment,
       VariableName: t.variableName,
+      Builtin: t.standard(t.variableName),
+      StandardModule: t.namespace,
       VariableDefinition: t.definition(t.variableName),
       'ClassDeclaration/VariableDefinition': t.definition(t.className),
       'ClassDeclaration/VariableName': t.className,

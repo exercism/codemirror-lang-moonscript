@@ -35,7 +35,7 @@ import insert, \remove from table
 
 ==>
 
-Program(LocalStatement(local,"*"),LocalStatement(local,VariableDefinition),ExportStatement(export,VariableDefinition,",",VariableDefinition,"=",Number,",",Number),ImportStatement(import,VariableDefinition,",","\\",VariableDefinition,from,VariableName))
+Program(LocalStatement(local,"*"),LocalStatement(local,VariableDefinition),ExportStatement(export,VariableDefinition,",",VariableDefinition,"=",Number,",",Number),ImportStatement(import,VariableDefinition,",","\\",VariableDefinition,from,VariableName(StandardModule)))
 
 # Return, break and continue
 
@@ -62,7 +62,7 @@ count += 1 for _ in pairs suits
 
 ==>
 
-Program(Update(VariableName,UpdateOp,String),IfDecorator(if,BinaryExpression(BinaryExpression(VariableName,ArithOp,Number),CompareOp,Number),else,String),Update(VariableName,UpdateOp,Number),CompFor(for,VariableDefinition,in,ImplicitCall(VariableName,ImplicitArgs(VariableName))))
+Program(Update(VariableName,UpdateOp,String),IfDecorator(if,BinaryExpression(BinaryExpression(VariableName,ArithOp,Number),CompareOp,Number),else,String),Update(VariableName,UpdateOp,Number),CompFor(for,VariableDefinition,in,ImplicitCall(VariableName(Builtin),ImplicitArgs(VariableName))))
 
 # Assignment of several targets in a one-line body
 

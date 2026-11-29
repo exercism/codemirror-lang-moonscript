@@ -22,7 +22,7 @@ f = (@name, ...) => select '#', ...
 
 ==>
 
-Program(Assignment(VariableDefinition,"=",Function(ParamList("(",SelfMember("@",PropertyName),",","...",")"),"=>",ImplicitCall(VariableName,ImplicitArgs(String,",","...")))))
+Program(Assignment(VariableDefinition,"=",Function(ParamList("(",SelfMember("@",PropertyName),",","...",")"),"=>",ImplicitCall(VariableName(Builtin),ImplicitArgs(String,",","...")))))
 
 # Destructured parameter
 
@@ -41,7 +41,7 @@ table.insert res, ' '
 
 ==>
 
-Program(ExpressionStatement(CallExpression(VariableName,ArgList("(",Number,",",Number,")"))),ExpressionStatement(CallExpression(VariableName,"!")),ExpressionStatement(ImplicitCall(VariableName,ImplicitArgs(VariableName,",",VariableName))),ExpressionStatement(ImplicitCall(MemberExpression(VariableName,".",PropertyName),ImplicitArgs(VariableName,",",String))))
+Program(ExpressionStatement(CallExpression(VariableName,ArgList("(",Number,",",Number,")"))),ExpressionStatement(CallExpression(VariableName,"!")),ExpressionStatement(ImplicitCall(VariableName(Builtin),ImplicitArgs(VariableName,",",VariableName))),ExpressionStatement(ImplicitCall(MemberExpression(VariableName(StandardModule),".",PropertyName),ImplicitArgs(VariableName,",",String))))
 
 # Method calls with a backslash
 
@@ -67,7 +67,7 @@ table.sort students, (a, b) -> a[2] < b[2]
 
 ==>
 
-Program(ExpressionStatement(ImplicitCall(MemberExpression(VariableName,".",PropertyName),ImplicitArgs(VariableName,",",Function(ParamList("(",VariableDefinition,",",VariableDefinition,")"),"->",BinaryExpression(IndexExpression(VariableName,"[",Number,"]"),CompareOp,IndexExpression(VariableName,"[",Number,"]")))))))
+Program(ExpressionStatement(ImplicitCall(MemberExpression(VariableName(StandardModule),".",PropertyName),ImplicitArgs(VariableName,",",Function(ParamList("(",VariableDefinition,",",VariableDefinition,")"),"->",BinaryExpression(IndexExpression(VariableName,"[",Number,"]"),CompareOp,IndexExpression(VariableName,"[",Number,"]")))))))
 
 # Arguments continued on the next line
 
@@ -76,7 +76,7 @@ assert.are.same expected,
 
 ==>
 
-Program(ExpressionStatement(ImplicitCall(MemberExpression(MemberExpression(VariableName,".",PropertyName),".",PropertyName),ImplicitArgs(VariableName,",",ArgBlock(VariableName)))))
+Program(ExpressionStatement(ImplicitCall(MemberExpression(MemberExpression(VariableName(Builtin),".",PropertyName),".",PropertyName),ImplicitArgs(VariableName,",",ArgBlock(VariableName)))))
 
 # Call with a for expression as its argument
 
@@ -84,5 +84,5 @@ math.min table.unpack for i = 1, r do mat[i][j]
 
 ==>
 
-Program(ExpressionStatement(ImplicitCall(MemberExpression(VariableName,".",PropertyName),ImplicitArgs(ImplicitCall(MemberExpression(VariableName,".",PropertyName),ImplicitArgs(ForExpression(for,VariableDefinition,"=",Number,",",VariableName,do,IndexExpression(IndexExpression(VariableName,"[",VariableName,"]"),"[",VariableName,"]"))))))))
+Program(ExpressionStatement(ImplicitCall(MemberExpression(VariableName(StandardModule),".",PropertyName),ImplicitArgs(ImplicitCall(MemberExpression(VariableName(StandardModule),".",PropertyName),ImplicitArgs(ForExpression(for,VariableDefinition,"=",Number,",",VariableName,do,IndexExpression(IndexExpression(VariableName,"[",VariableName,"]"),"[",VariableName,"]"))))))))
 

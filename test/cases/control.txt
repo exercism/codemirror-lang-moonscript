@@ -57,7 +57,7 @@ Program(ExpressionStatement(IfExpression(unless,VariableName,Block(ExpressionSta
 
 ==>
 
-Program(Assignment(SelfMember("@",PropertyName),"=",SwitchExpression(switch,VariableName,SwitchBody(WhenClause(when,String,then,Number),WhenClause(when,String,",",String,then,Number),ElseClause(else,ImplicitCall(VariableName,ImplicitArgs(VariableName)))))))
+Program(Assignment(SelfMember("@",PropertyName),"=",SwitchExpression(switch,VariableName,SwitchBody(WhenClause(when,String,then,Number),WhenClause(when,String,",",String,then,Number),ElseClause(else,ImplicitCall(VariableName(Builtin),ImplicitArgs(VariableName)))))))
 
 # Numeric for loop
 
@@ -66,7 +66,7 @@ for i = 1, #instructions, 2
 
 ==>
 
-Program(ExpressionStatement(ForExpression(for,VariableDefinition,"=",Number,",",UnaryExpression("#",VariableName),",",Number,Block(ExpressionStatement(ImplicitCall(VariableName,ImplicitArgs(VariableName)))))))
+Program(ExpressionStatement(ForExpression(for,VariableDefinition,"=",Number,",",UnaryExpression("#",VariableName),",",Number,Block(ExpressionStatement(ImplicitCall(VariableName(Builtin),ImplicitArgs(VariableName)))))))
 
 # For loop over a list and over pairs
 
@@ -77,7 +77,7 @@ for score, letters in pairs legacy
 
 ==>
 
-Program(ExpressionStatement(ForExpression(for,VariableDefinition,in,Splat("*",VariableName),Block(ExpressionStatement(ImplicitCall(VariableName,ImplicitArgs(VariableName)))))),ExpressionStatement(ForExpression(for,VariableDefinition,",",VariableDefinition,in,ImplicitCall(VariableName,ImplicitArgs(VariableName)),Block(ExpressionStatement(ImplicitCall(VariableName,ImplicitArgs(VariableName)))))))
+Program(ExpressionStatement(ForExpression(for,VariableDefinition,in,Splat("*",VariableName),Block(ExpressionStatement(ImplicitCall(VariableName(Builtin),ImplicitArgs(VariableName)))))),ExpressionStatement(ForExpression(for,VariableDefinition,",",VariableDefinition,in,ImplicitCall(VariableName(Builtin),ImplicitArgs(VariableName)),Block(ExpressionStatement(ImplicitCall(VariableName(Builtin),ImplicitArgs(VariableName)))))))
 
 # For loop with a destructured name
 
@@ -86,7 +86,7 @@ for {x, y} in *dominoes
 
 ==>
 
-Program(ExpressionStatement(ForExpression(for,TableExpression("{",VariableName,",",VariableName,"}"),in,Splat("*",VariableName),Block(ExpressionStatement(ImplicitCall(VariableName,ImplicitArgs(VariableName)))))))
+Program(ExpressionStatement(ForExpression(for,TableExpression("{",VariableName,",",VariableName,"}"),in,Splat("*",VariableName),Block(ExpressionStatement(ImplicitCall(VariableName(Builtin),ImplicitArgs(VariableName)))))))
 
 # For loop as a value
 
@@ -105,7 +105,7 @@ while line = read!
 
 ==>
 
-Program(ExpressionStatement(WhileExpression(while,VariableDefinition,"=",CallExpression(VariableName,"!"),Block(ExpressionStatement(ImplicitCall(VariableName,ImplicitArgs(VariableName)))))))
+Program(ExpressionStatement(WhileExpression(while,VariableDefinition,"=",CallExpression(VariableName,"!"),Block(ExpressionStatement(ImplicitCall(VariableName(Builtin),ImplicitArgs(VariableName)))))))
 
 # With
 
@@ -134,5 +134,5 @@ result = [[size * size for _ = 1, size] for _ = 1, size]
 
 ==>
 
-Program(Assignment(VariableDefinition,"=",ListComprehension("[",VariableName,CompFor(for,VariableDefinition,",",VariableDefinition,in,ImplicitCall(VariableName,ImplicitArgs(SelfMember("@",PropertyName))),WhenClause(when,BinaryExpression(VariableName,CompareOp,VariableName))),"]")),Assignment(VariableDefinition,"=",TableExpression("{",MemberExpression(VariableName,".",PropertyName),",",Boolean,CompFor(for,VariableDefinition,in,Splat("*",SelfMember("@",PropertyName))),"}")),Assignment(VariableDefinition,"=",ListComprehension("[",ListComprehension("[",BinaryExpression(VariableName,ArithOp,VariableName),CompFor(for,VariableDefinition,"=",Number,",",VariableName),"]"),CompFor(for,VariableDefinition,"=",Number,",",VariableName),"]")))
+Program(Assignment(VariableDefinition,"=",ListComprehension("[",VariableName,CompFor(for,VariableDefinition,",",VariableDefinition,in,ImplicitCall(VariableName(Builtin),ImplicitArgs(SelfMember("@",PropertyName))),WhenClause(when,BinaryExpression(VariableName,CompareOp,VariableName))),"]")),Assignment(VariableDefinition,"=",TableExpression("{",MemberExpression(VariableName,".",PropertyName),",",Boolean,CompFor(for,VariableDefinition,in,Splat("*",SelfMember("@",PropertyName))),"}")),Assignment(VariableDefinition,"=",ListComprehension("[",ListComprehension("[",BinaryExpression(VariableName,ArithOp,VariableName),CompFor(for,VariableDefinition,"=",Number,",",VariableName),"]"),CompFor(for,VariableDefinition,"=",Number,",",VariableName),"]")))
 
