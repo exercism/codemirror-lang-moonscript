@@ -121,6 +121,28 @@ describe('MoonScript Language Support Plugin', () => {
       assert.equal(tokenizeLine('math')[0].style, 'namespace');
     });
 
+    it('tokenizes declared names as definitions', () => {
+      const styleOf = (code: string, word: string) =>
+        tokenizeLine(code).find((t) => t.text === word)?.style;
+
+      assert.equal(styleOf('total = 0', 'total'), 'variableName.definition');
+      assert.equal(styleOf('a, b = 1, 2', 'b'), 'variableName.definition');
+      assert.equal(styleOf('local count', 'count'), 'variableName.definition');
+      assert.equal(styleOf('class Point', 'Point'), 'variableName.definition');
+      assert.equal(styleOf('import insert from table', 'insert'), 'variableName.definition');
+      assert.equal(styleOf('for k, v in pairs t', 'v'), 'variableName.definition');
+      assert.equal(styleOf('add = (x, y = 1) -> x + y', 'y'), 'variableName.definition');
+    });
+
+    it('tokenizes uses of names as plain variables', () => {
+      const styleOf = (code: string, word: string) =>
+        tokenizeLine(code).find((t) => t.text === word)?.style;
+
+      assert.equal(styleOf('if total == 0', 'total'), 'variableName');
+      assert.equal(styleOf('t.total = 0', 'total'), 'variableName');
+      assert.equal(styleOf('foo(a, b)', 'b'), 'variableName');
+    });
+
     it('tokenizes function arrows and operators', () => {
       assert.equal(tokenizeLine('->')[0].style, 'punctuation');
       assert.equal(tokenizeLine('=>')[0].style, 'punctuation');
