@@ -1,6 +1,7 @@
 import { LanguageSupport } from '@codemirror/language';
 import { Extension } from '@codemirror/state';
-import { moonscriptLanguage, moonscriptStreamParser } from './moonscript-language';
+import { moonscriptLanguage, moonscriptParser, moonscriptIndentService } from './moonscript-language';
+import { moonscriptStreamParser } from './stream-parser';
 import { moonscriptCompletionSource } from './completion';
 import { moonscriptFoldService } from './folding';
 import { moonscriptLinter, moonscriptLintSource } from './linter';
@@ -21,6 +22,8 @@ export interface MoonScriptConfig {
 
 export {
   moonscriptLanguage,
+  moonscriptParser,
+  moonscriptIndentService,
   moonscriptStreamParser,
   moonscriptCompletionSource,
   moonscriptFoldService,
@@ -43,7 +46,7 @@ export {
  * ```
  */
 export function moonscript(config: MoonScriptConfig = {}): LanguageSupport {
-  const extensions: Extension[] = [moonscriptFoldService];
+  const extensions: Extension[] = [moonscriptIndentService];
 
   if (config.linter) {
     extensions.push(moonscriptLinter);

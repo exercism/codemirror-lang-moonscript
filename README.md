@@ -7,9 +7,10 @@
 
 ## Features
 
-- 🎨 **Lexical Syntax Highlighting**: Full grammar support for MoonScript & Lua keywords, multiline comments (`--[[ ... ]]`), multiline strings (`[[ ... ]]`), backtick command execution (``` `...` ```), hex/scientific numbers, instance variables (`@field`, `@@class`), shorthand keys (`:key`), and function arrows (`->`, `=>`).
+- 🌳 **Lezer Grammar**: A full syntax tree for MoonScript, with indentation-based blocks, classes, comprehensions, `switch`, `with`, implicit calls and tables, and statement decorators such as `return x if y`. It parses all of the published Exercism solutions without errors.
+- 🎨 **Syntax Highlighting**: Keywords, strings with interpolation, long strings (`[[ ... ]]`), comments (`--` and `--[[ ... ]]`), numbers, definitions, function calls, builtins such as `print`, standard modules such as `math`, instance variables (`@field`, `@@class`), table keys and operators.
 - ⚡ **Smart Autocompletion**: Integrated completion provider for keywords, standard library namespaces (`math.`, `string.`, `table.`, `io.`, `os.`, `coroutine.`), snippet completions (`class`, `function`, `if`, `while`, `switch`, `for in *`, `with`, `->`), string methods after `\`, the current class's members after `@`, and the names declared in scope at the cursor. Nothing is offered inside strings or comments.
-- 📐 **Indentation & Block Folding**: Custom indentation-based `foldService` for collapsing class definitions, functions, multiline tables, and comments.
+- 📐 **Indentation & Block Folding**: Folding for blocks, classes, tables and block comments from the syntax tree, and indentation that follows the line before.
 - 🔍 **Syntax Diagnostic Linter**: Built-in linter checking for unclosed strings, bracket/brace mismatches (`()`, `[]`, `{}`), and mixed tab/space indentation.
 - 💬 **Comment Toggling**: Configured `commentTokens` for line (`--`) and block (`--[[` / `]]`) toggling via editor shortcuts.
 - 🔒 **Auto-Closing Brackets**: Language data configuration for auto-closing quotes and brackets.
@@ -80,14 +81,22 @@ interface MoonScriptConfig {
 The package exports the following symbols:
 
 - `moonscript(config?: MoonScriptConfig)`: Returns the primary `LanguageSupport` extension.
-- `moonscriptLanguage`: The CodeMirror 6 `StreamLanguage` instance with attached `languageData`.
-- `moonscriptStreamParser`: The underlying raw `StreamParser` specification.
+- `moonscriptLanguage`: The CodeMirror 6 `LRLanguage`, with its `languageData`.
+- `moonscriptParser`: The Lezer parser, with highlighting and folding props.
+- `moonscriptIndentService`: The indentation service included by `moonscript()`.
+- `moonscriptStreamParser`: The regex tokenizer that this package used before it had a Lezer grammar. It is deprecated and kept for code that builds a `StreamLanguage` from it.
 - `moonscriptCompletionSource`: Autocompletion provider function for `@codemirror/autocomplete`.
-- `moonscriptFoldService`: Indentation & block code folding service extension.
+- `moonscriptFoldService`: The indentation-based fold service from the stream mode. `moonscript()` folds from the syntax tree, so it doesn't include this service.
 - `moonscriptLinter`: Real-time diagnostic linter extension for `@codemirror/lint`.
 - `moonscriptLintSource`: Raw diagnostic source function `(view: EditorView) => Diagnostic[]`.
 
 ---
+
+## Development
+
+The grammar is in `src/moonscript.grammar`, and `src/tokens.ts` holds the tokenizers for indentation, long strings and the other tokens that depend on the text around them. `npm run grammar` generates `src/parser.ts` from them. The `build`, `test` and `dev` scripts run it first. Generating the parser takes a minute or two.
+
+`npm test` runs the grammar test cases in `test/cases/` and the tests in `test/moonscript.test.ts`.
 
 ## Interactive Playground Showcase
 

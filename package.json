@@ -22,10 +22,11 @@
     }
   },
   "scripts": {
-    "dev": "vite",
-    "build": "tsc && vite build && tsc -p tsconfig.build.json",
+    "grammar": "lezer-generator --typeScript src/moonscript.grammar -o src/parser.ts",
+    "dev": "npm run grammar && vite",
+    "build": "npm run grammar && tsc && vite build && tsc -p tsconfig.build.json",
     "preview": "vite preview",
-    "test": "tsc --noEmit && tsx --test test/*.test.ts"
+    "test": "npm run grammar && tsc --noEmit && tsx --test test/*.test.ts"
   },
   "keywords": [
     "codemirror",
@@ -41,14 +42,16 @@
   "dependencies": {
     "@codemirror/autocomplete": "^6.18.0",
     "@codemirror/language": "^6.10.1",
-    "@lezer/highlight": "^1.2.0",
-    "@lezer/lr": "^1.4.0",
     "@codemirror/lint": "^6.8.0",
     "@codemirror/state": "^6.4.0",
     "@codemirror/view": "^6.33.0",
+    "@lezer/common": "^1.2.0",
+    "@lezer/highlight": "^1.2.0",
+    "@lezer/lr": "^1.4.0",
     "codemirror": "^6.0.1"
   },
   "devDependencies": {
+    "@lezer/generator": "^1.8.1",
     "tsx": "^4.23.15",
     "typescript": "^5.5.4",
     "vite": "^5.4.0"
