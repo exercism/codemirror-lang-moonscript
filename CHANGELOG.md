@@ -1,10 +1,12 @@
 # Changelog
 
-## Unreleased
+## 2.0.0
 
 ### Breaking changes
 
 - The package no longer exports `moonscriptStreamParser` or `moonscriptFoldService`. Code that built a `StreamLanguage` from the stream parser should use `moonscript()` or `moonscriptLanguage`, which parse a full syntax tree and fold from it.
+
+## 1.1.0
 
 ### Changes
 
