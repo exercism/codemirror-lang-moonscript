@@ -2,7 +2,8 @@ import test, { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { EditorState } from '@codemirror/state';
 import { CompletionContext } from '@codemirror/autocomplete';
-import { ensureSyntaxTree } from '@codemirror/language';
+import { ensureSyntaxTree, foldable, getIndentation, syntaxTree, IndentContext } from '@codemirror/language';
+import { highlightTree, tagHighlighter, tags as t } from '@lezer/highlight';
 import { EditorView } from '@codemirror/view';
 import {
   moonscript,
@@ -12,6 +13,21 @@ import {
   moonscriptLintSource,
   moonscriptFoldService
 } from '../src/index';
+
+// `|` marks the cursor.
+function complete(source: string, explicit = false) {
+  const pos = source.indexOf('|');
+  const doc = source.slice(0, pos) + source.slice(pos + 1);
+  let state = EditorState.create({ doc, extensions: [moonscriptLanguage] });
+  // EditorState.create only parses for a short time, so finish the parse first.
+  ensureSyntaxTree(state, doc.length, 5000);
+  state = state.update({}).state;
+  return moonscriptCompletionSource(new CompletionContext(state, pos, explicit));
+}
+
+function labels(source: string, explicit = false) {
+  return (complete(source, explicit)?.options ?? []).map((opt) => opt.label);
+}
 
 describe('MoonScript Language Support Plugin', () => {
   describe('Plugin Extension Factory', () => {
@@ -153,62 +169,23 @@ describe('MoonScript Language Support Plugin', () => {
 
   describe('Autocompletion Provider', () => {
     it('provides completion options for words', () => {
-      const state = EditorState.create({
-        doc: 'cl',
-        extensions: [moonscriptLanguage]
-      });
-
-      const context = new CompletionContext(state, 2, false);
-      const res = moonscriptCompletionSource(context);
-
-      assert.ok(res);
-      assert.ok(res.options.some((opt) => opt.label === 'class'));
+      assert.ok(labels('cl|').includes('class'));
     });
 
     it('provides dot completion for standard module methods', () => {
-      const state = EditorState.create({
-        doc: 'math.',
-        extensions: [moonscriptLanguage]
-      });
-
-      const context = new CompletionContext(state, 5, true);
-      const res = moonscriptCompletionSource(context);
-
-      assert.ok(res);
-      assert.ok(res.options.some((opt) => opt.label === 'floor'));
-      assert.ok(res.options.some((opt) => opt.label === 'ceil'));
+      const result = labels('math.|', true);
+      assert.ok(result.includes('floor'));
+      assert.ok(result.includes('ceil'));
     });
 
     it('provides instance completions for @ prefix', () => {
-      const state = EditorState.create({
-        doc: '@',
-        extensions: [moonscriptLanguage]
-      });
-
-      const context = new CompletionContext(state, 1, true);
-      const res = moonscriptCompletionSource(context);
-
-      assert.ok(res);
-      assert.ok(res.options.some((opt) => opt.label === '@'));
-      assert.ok(res.options.some((opt) => opt.label === '@@'));
+      const result = labels('@|', true);
+      assert.ok(result.includes('@'));
+      assert.ok(result.includes('@@'));
     });
   });
 
   describe('Scoped Autocompletion', () => {
-    // `|` marks the cursor.
-    function complete(source: string, explicit = false) {
-      const pos = source.indexOf('|');
-      const doc = source.slice(0, pos) + source.slice(pos + 1);
-      let state = EditorState.create({ doc, extensions: [moonscriptLanguage] });
-      // EditorState.create only parses for a short time, so finish the parse first.
-      ensureSyntaxTree(state, doc.length, 5000);
-      state = state.update({}).state;
-      return moonscriptCompletionSource(new CompletionContext(state, pos, explicit));
-    }
-
-    function labels(source: string, explicit = false) {
-      return (complete(source, explicit)?.options ?? []).map((opt) => opt.label);
-    }
 
     it('offers names declared earlier in the file', () => {
       const options = complete('total = 0\nclass Point\nsquare = (x) -> x * x\nto|')!.options;
@@ -278,6 +255,31 @@ describe('MoonScript Language Support Plugin', () => {
       assert.ok(!options.some((opt) => opt.label === '@new'));
     });
 
+
+    it('offers the names in a destructured parameter or loop', () => {
+      assert.ok(labels('new: ({:x, :y}) =>\n  |', true).includes('y'));
+      assert.ok(labels('for {a, b} in *pairs\n  |', true).includes('b'));
+      assert.ok(labels('{:hour, :minute} = t\n|', true).includes('minute'));
+    });
+
+    it('offers comprehension variables only inside the comprehension', () => {
+      assert.ok(labels('doubled = [ite| * 2 for item in *list]').includes('item'));
+      assert.ok(!labels('doubled = [item * 2 for item in *list]\nit|').includes('item'));
+      assert.ok(labels('total += v| for v in *list').includes('v'));
+    });
+
+    it('offers the parameters of a one-line function only on its line', () => {
+      assert.ok(labels('square = (x) -> x * |', true).includes('x'));
+      assert.ok(!labels('square = (x) -> x * x\ny = |', true).includes('x'));
+    });
+
+    it('offers fields set from constructor parameters after @', () => {
+      const source = ['class Point', '  new: (@x, @y) =>', '  norm: =>', '    @|'].join('\n');
+      const result = labels(source, true);
+      assert.ok(result.includes('@x'));
+      assert.ok(result.includes('@norm'));
+    });
+
     it('offers string methods after a backslash', () => {
       const result = complete('name = "moon"\nname\\up|');
       assert.ok(result);
@@ -291,6 +293,66 @@ describe('MoonScript Language Support Plugin', () => {
       assert.ok(result.includes('while'));
       assert.ok(result.includes('if'));
       assert.ok(result.includes('function'));
+    });
+  });
+
+
+  describe('Syntax tree features', () => {
+    function parsed(doc: string) {
+      let state = EditorState.create({ doc, extensions: [moonscript()] });
+      ensureSyntaxTree(state, doc.length, 5000);
+      return state.update({}).state;
+    }
+
+    it('highlights keywords, definitions, calls and self members', () => {
+      const doc = 'class Point\n  new: (@x) =>\n    show "made", @x';
+      const state = parsed(doc);
+      const highlighter = tagHighlighter([
+        { tag: t.definitionKeyword, class: 'definition-keyword' },
+        { tag: t.definition(t.className), class: 'class-definition' },
+        { tag: t.function(t.variableName), class: 'call' },
+        { tag: t.special(t.variableName), class: 'self' },
+        { tag: t.string, class: 'string' }
+      ]);
+      const classes: Record<string, string> = {};
+      highlightTree(syntaxTree(state), highlighter, (from, to, cls) => {
+        classes[doc.slice(from, to)] = cls;
+      });
+      assert.equal(classes['class'], 'definition-keyword');
+      assert.equal(classes['Point'], 'class-definition');
+      assert.equal(classes['show'], 'call');
+      assert.equal(classes['x'], 'self');
+      assert.equal(classes['"made"'], 'string');
+    });
+
+    it('highlights builtins and standard modules as the stream mode did', () => {
+      const doc = 'print math.floor x\nt = {type: 1}\nlocal type';
+      const state = parsed(doc);
+      const highlighter = tagHighlighter([
+        { tag: t.standard(t.variableName), class: 'builtin' },
+        { tag: t.namespace, class: 'namespace' }
+      ]);
+      const found: string[] = [];
+      highlightTree(syntaxTree(state), highlighter, (from, to, cls) => {
+        found.push(`${doc.slice(from, to)}:${cls}`);
+      });
+      assert.deepEqual(found, ['print:builtin', 'math:namespace']);
+    });
+
+    it('folds indented blocks and tables', () => {
+      const doc = 'f = ->\n  a = 1\n  a\nt = {\n  1, 2\n}';
+      const state = parsed(doc);
+      assert.deepEqual(foldable(state, 0, 6), { from: 6, to: 'f = ->\n  a = 1\n  a'.length });
+      const tableLine = state.doc.line(4);
+      assert.ok(foldable(state, tableLine.from, tableLine.to));
+    });
+
+    it('indents after a line that opens a block and lines up else with its if', () => {
+      const doc = 'if a\n  b\n  else';
+      const state = parsed(doc);
+      const context = new IndentContext(state);
+      assert.equal(getIndentation(context, 'if a\n'.length), 2);
+      assert.equal(getIndentation(context, 'if a\n  b\n'.length), 0);
     });
   });
 

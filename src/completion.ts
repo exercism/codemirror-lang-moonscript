@@ -6,7 +6,7 @@ import {
 } from '@codemirror/autocomplete';
 import { syntaxTree } from '@codemirror/language';
 import { EditorState, Text } from '@codemirror/state';
-import { definitionKind } from './definitions';
+import { SyntaxNode } from '@lezer/common';
 import {
   moonscriptKeywords,
   moonscriptAtoms,
@@ -170,58 +170,35 @@ const moduleMembers: Record<string, Completion[]> = {
   ].map((name) => ({ label: name, type: 'function', detail: 'utf8 library' }))
 };
 
-// `name\upper!` calls a method, and the string library's functions are the most common methods.
+// `name\\upper!` calls a method, and the string library's functions are the most common methods.
 const stringMethods: Completion[] = moduleMembers.string.map((option) => ({
   ...option,
   type: 'method',
   detail: 'string method'
 }));
 
-/**
- * Tells whether `pos` is inside a string or a comment. The tokenizer reads
- * one line at a time, so a token ending at `pos` is still open if it is a
- * line comment, or a long string or block comment without its closing `]]`.
- * A quoted string that isn't closed yet isn't a token, so the line is
- * scanned for open quotes as well.
- */
-function inStringOrComment(state: EditorState, pos: number): boolean {
-  const node = syntaxTree(state).resolveInner(pos, -1);
-  if (/^(comment|string)/.test(node.name) && node.from < pos) {
-    if (pos < node.to) return true;
-    const token = state.doc.sliceString(node.from, node.to);
-    const lineComment = /^--(?!\[=*\[)/.test(token);
-    if (lineComment || !/(\]=*\]|["'`])$/.test(token)) return true;
-  }
+const noCompletion = new Set(['String', 'LineComment', 'BlockComment']);
 
-  const line = state.doc.lineAt(pos);
-  const text = line.text.slice(0, pos - line.from);
-  let quote: string | null = null;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (quote) {
-      if (ch === '\\') i++;
-      else if (ch === quote) quote = null;
-      continue;
-    }
-    if (ch === '"' || ch === "'" || ch === '`') {
-      quote = ch;
-      continue;
-    }
-    const long = /^(--)?\[(=*)\[/.exec(text.slice(i));
-    if (long) {
-      const close = text.indexOf(']' + long[2] + ']', i + long[0].length);
-      if (close === -1) return true;
-      i = close + long[2].length + 1;
-      continue;
-    }
-    if (text.startsWith('--', i)) return true;
+/** Tells whether `pos` is inside a string or a comment. */
+function inStringOrComment(state: EditorState, pos: number): boolean {
+  for (let node: SyntaxNode | null = syntaxTree(state).resolveInner(pos, -1); node; node = node.parent) {
+    if (!noCompletion.has(node.name)) continue;
+    if (pos < node.to) return true;
+    // At the end of a string or comment, the cursor is still inside it if it
+    // has no closing quote or bracket yet, and always after a line comment.
+    const text = state.doc.sliceString(node.from, node.to);
+    if (node.name == 'LineComment') return true;
+    if (node.name == 'BlockComment') return !/\]=*\]$/.test(text) || text.length < 6;
+    if (/^\[=*\[/.test(text)) return !/\]=*\]$/.test(text) || text.length < 4;
+    return text.length < 2 || text[text.length - 1] != text[0] || /\\$/.test(text.slice(0, -1).replace(/\\\\/g, ''));
   }
-  return quote !== null;
+  return false;
 }
 
-/** The indent of a line, or -1 for a blank line. */
+/** The indent of a line, or -1 for a blank line or a line holding only a comment. */
 function indentOf(doc: Text, lineNumber: number): number {
-  return doc.line(lineNumber).text.search(/\S/);
+  const text = doc.line(lineNumber).text;
+  return /^\s*(--.*)?$/.test(text) ? -1 : text.search(/\S/);
 }
 
 /**
@@ -229,7 +206,7 @@ function indentOf(doc: Text, lineNumber: number): number {
  * scopes follow the indentation, so a variable can be used further down its
  * own block, and a parameter in the block below its line.
  */
-function inScope(doc: Text, from: number, kind: 'variable' | 'parameter', pos: number): boolean {
+function inIndentScope(doc: Text, from: number, kind: 'variable' | 'parameter', pos: number): boolean {
   const declLine = doc.lineAt(from);
   const posLine = doc.lineAt(pos);
   if (declLine.number === posLine.number) return true;
@@ -244,81 +221,146 @@ function inScope(doc: Text, from: number, kind: 'variable' | 'parameter', pos: n
   return !outside(posIndent);
 }
 
+// The nodes that give the names declared inside them a scope of their own.
+const blockScopes = new Set(['Program', 'Block', 'ClassBody']);
+const inlineScopes = new Set([
+  'Function', 'IfExpression', 'ForExpression', 'WhileExpression', 'WithExpression', 'WhenClause', 'ElseClause'
+]);
+// The parts of these nodes that declare names for the block below them.
+const heads = new Set(['ParamList', 'ForExpression', 'IfExpression', 'WhileExpression', 'WithExpression']);
+
+type Scope =
+  | { kind: 'variable' | 'parameter'; from: number }
+  | { kind: 'range'; from: number; to: number };
+
 /**
- * The names declared before `pos` that are in scope there: variables,
+ * Works out where a name can be used. Loop variables in a comprehension can
+ * be used anywhere in it, and names declared in a body on the same line as
+ * its `->` or `then` only on that line.
+ */
+function scopeOf(def: SyntaxNode): Scope | null {
+  for (let node: SyntaxNode | null = def.parent, child = def; node; child = node, node = node.parent) {
+    if (node.name == 'CompFor') {
+      const owner = node.parent!;
+      if (owner.name == 'ListComprehension' || owner.name == 'TableExpression') return { kind: 'range', from: owner.from, to: owner.to };
+      // In `total += x for x in *list`, the loop variable belongs to the statement before the `for`.
+      const statement = node.prevSibling;
+      return { kind: 'range', from: statement ? statement.from : node.from, to: node.to };
+    }
+    if (heads.has(node.name) && (child == def || child.name == 'TableExpression')) {
+      const owner = node.name == 'ParamList' ? node.parent! : node;
+      return { kind: 'parameter', from: owner.from };
+    }
+    if (blockScopes.has(node.name)) return { kind: 'variable', from: def.from };
+    if (inlineScopes.has(node.name)) return { kind: 'range', from: node.from, to: node.to };
+  }
+  return null;
+}
+
+// In `{a, :b, c: d} = t`, `(({:x, :y}) ->)` and `for {k, v} in *pairs`, the
+// table holds the names it declares.
+function patternNames(table: SyntaxNode): SyntaxNode[] {
+  const names: SyntaxNode[] = [];
+  for (let child = table.firstChild; child; child = child.nextSibling) {
+    if (child.name == 'VariableName') names.push(child);
+    else if (child.name == 'ShorthandProperty') names.push(...child.getChildren('VariableName'));
+    else if (child.name == 'Property' && child.lastChild?.name == 'VariableName') names.push(child.lastChild);
+    else if (child.name == 'TableExpression') names.push(...patternNames(child));
+  }
+  return names;
+}
+
+function isPattern(table: SyntaxNode): boolean {
+  const parent = table.parent;
+  if (!parent) return false;
+  if (parent.name == 'ParamList' || parent.name == 'ForExpression' || parent.name == 'TableExpression' && isPattern(parent)) return true;
+  if (parent.name != 'Assignment') return false;
+  for (let sibling = table.nextSibling; sibling; sibling = sibling.nextSibling) if (sibling.name == '=') return true;
+  return false;
+}
+
+function completionType(def: SyntaxNode): string {
+  if (def.parent?.name == 'ClassDeclaration') return 'class';
+  const next = def.nextSibling;
+  if (next?.name == '=' && next.nextSibling?.name == 'Function') return 'function';
+  return 'variable';
+}
+
+/**
+ * The names declared in the file that are in scope at `pos`: variables,
  * functions, classes, imports, parameters and loop variables.
  */
 function localCompletions(state: EditorState, pos: number): Completion[] {
   const doc = state.doc;
   const seen = new Set<string>();
   const options: Completion[] = [];
+  const consider = (def: SyntaxNode, type: string) => {
+    const scope = scopeOf(def);
+    if (!scope) return;
+    if (scope.kind == 'range') {
+      if (pos < scope.from || pos > scope.to || (def.from <= pos && pos <= def.to)) return;
+    } else if (def.to > pos || !inIndentScope(doc, scope.from, scope.kind, pos)) {
+      return;
+    }
+    const label = doc.sliceString(def.from, def.to);
+    if (seen.has(label)) return;
+    seen.add(label);
+    options.push({ label, type });
+  };
   syntaxTree(state).iterate({
-    to: pos,
     enter: (node) => {
-      if (node.name !== 'variableName.definition' || node.to >= pos) return;
-      const line = doc.lineAt(node.from);
-      const kind = definitionKind(line.text, node.from - line.from, node.to - line.from);
-      if (!kind || !inScope(doc, node.from, kind, pos)) return;
-
-      const label = doc.sliceString(node.from, node.to);
-      if (seen.has(label)) return;
-      seen.add(label);
-
-      const before = line.text.slice(0, node.from - line.from);
-      const after = line.text.slice(node.to - line.from);
-      let type = 'variable';
-      if (/\bclass\s+$/.test(before)) type = 'class';
-      else if (/^\s*=\s*(\([^)]*\)\s*)?[-=]>/.test(after)) type = 'function';
-      options.push({ label, type });
+      if (node.name == 'VariableDefinition') consider(node.node, completionType(node.node));
+      else if (node.name == 'TableExpression' && isPattern(node.node)) {
+        for (const name of patternNames(node.node)) consider(name, 'variable');
+        return false;
+      }
+      return undefined;
     }
   });
   return options;
 }
 
+function enclosingClass(state: EditorState, pos: number): SyntaxNode | null {
+  for (let node: SyntaxNode | null = syntaxTree(state).resolveInner(pos, -1); node; node = node.parent) {
+    if (node.name == 'ClassDeclaration') return node;
+  }
+  return null;
+}
+
 /**
  * The members of the class around `pos`: methods and fields in the class
- * body, and fields assigned with `@name =` or `@@name =`.
+ * body, and fields assigned with `@name =` or `@@name =` or set from a
+ * `(@name) =>` parameter.
  */
-function classMemberCompletions(doc: Text, pos: number): Completion[] {
-  const posLine = doc.lineAt(pos);
-  let classLine = 0;
-  let classIndent = /^\s*/.exec(posLine.text.slice(0, pos - posLine.from))![0].length;
-  for (let n = posLine.number; n >= 1; n--) {
-    const lineIndent = indentOf(doc, n);
-    if (lineIndent === -1 || lineIndent >= classIndent) continue;
-    classIndent = lineIndent;
-    if (/^\s*(export\s+)?class\b/.test(doc.line(n).text)) {
-      classLine = n;
-      break;
-    }
-  }
-  if (!classLine) return [];
-
-  let lastLine = classLine;
-  while (lastLine < doc.lines) {
-    const lineIndent = indentOf(doc, lastLine + 1);
-    if (lineIndent !== -1 && lineIndent <= classIndent) break;
-    lastLine++;
-  }
-
+function classMemberCompletions(state: EditorState, pos: number): Completion[] {
+  const cls = enclosingClass(state, pos);
+  const body = cls?.getChild('ClassBody');
+  if (!body) return [];
+  const doc = state.doc;
   const members = new Map<string, Completion>();
-  let bodyIndent = -1;
-  for (let n = classLine + 1; n <= lastLine; n++) {
-    const text = doc.line(n).text;
-    const lineIndent = indentOf(doc, n);
-    if (lineIndent === -1) continue;
-    if (bodyIndent === -1) bodyIndent = lineIndent;
-    // `name: =>` is a method, and `@name: 0` in the body belongs to the class, so methods read it as `@@name`.
-    const key = /^\s*(@?)([a-zA-Z_]\w*):(.*)/.exec(text);
-    if (key && lineIndent === bodyIndent && key[2] !== 'new') {
-      const label = (key[1] ? '@@' : '@') + key[2];
-      const isMethod = /^\s*(\([^)]*\)\s*)?[-=]>/.test(key[3]);
-      members.set(label, { label, type: isMethod ? 'method' : 'property' });
-    }
-    for (const field of text.matchAll(/(@@?[a-zA-Z_]\w*)\s*=(?!=)/g)) {
-      if (!members.has(field[1])) members.set(field[1], { label: field[1], type: 'property' });
+  for (const line of body.getChildren('ImplicitObject')) {
+    for (const prop of line.getChildren('Property')) {
+      const key = prop.firstChild;
+      if (!key) continue;
+      // `@name: 0` in the body belongs to the class, so methods read it as `@@name`.
+      if (key.name != 'SelfMember' && key.name != 'PropertyDefinition') continue;
+      const label = '@' + doc.sliceString(key.from, key.to);
+      if (label == '@new') continue;
+      members.set(label, { label, type: prop.getChild('Function') ? 'method' : 'property' });
     }
   }
+  syntaxTree(state).iterate({
+    from: body.from,
+    to: body.to,
+    enter: (node) => {
+      if (node.name != 'SelfMember') return;
+      const parent = node.node.parent;
+      const assigned = (parent?.name == 'Assignment' || parent?.name == 'Update') && parent.firstChild?.from == node.from;
+      if (!assigned && parent?.name != 'ParamList') return;
+      const label = doc.sliceString(node.from, node.to);
+      if (/^@@?\w+$/.test(label) && !members.has(label)) members.set(label, { label, type: 'property' });
+    }
+  });
   return Array.from(members.values());
 }
 
@@ -357,7 +399,7 @@ export function moonscriptCompletionSource(context: CompletionContext): Completi
       options: [
         { label: '@', type: 'property', detail: 'self' },
         { label: '@@', type: 'property', detail: 'class' },
-        ...classMemberCompletions(context.state.doc, context.pos)
+        ...classMemberCompletions(context.state, context.pos)
       ],
       validFor: /^@@?\w*$/
     };

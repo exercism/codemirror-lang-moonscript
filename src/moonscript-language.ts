@@ -1,163 +1,134 @@
-import { StreamLanguage, StreamParser } from '@codemirror/language';
-import { moonscriptCompletionSource } from './completion';
-import { definitionKind } from './definitions';
 import {
-  moonscriptKeywords,
-  moonscriptAtoms,
-  moonscriptBuiltins,
-  moonscriptStandardModules
-} from './constants';
+  LRLanguage,
+  foldNodeProp,
+  foldInside,
+  indentService,
+  getIndentUnit
+} from '@codemirror/language';
+import { EditorState } from '@codemirror/state';
+import { SyntaxNode } from '@lezer/common';
+import { styleTags, tags as t } from '@lezer/highlight';
+import { parser } from './parser';
+import { moonscriptCompletionSource } from './completion';
 
-export interface MoonScriptParserState {
-  inBlockComment: boolean;
-  blockCommentClose: string;
-  inLongString: boolean;
-  longStringClose: string;
+// An indented block starts at the end of the line that opens it, so folding it
+// hides everything after that line.
+function foldBlock(node: SyntaxNode) {
+  const last = node.lastChild;
+  return last && last.to > node.from ? { from: node.from, to: last.to } : null;
 }
 
-export {
-  moonscriptKeywords,
-  moonscriptAtoms,
-  moonscriptBuiltins,
-  moonscriptStandardModules
-};
+export const moonscriptParser = parser.configure({
+  props: [
+    foldNodeProp.add({
+      'Block ClassBody SwitchBody TableBlock ArgBlock': foldBlock,
+      'TableExpression ListComprehension ArgList': foldInside,
+      BlockComment: (node, state) => {
+        const open = /^--\[=*\[/.exec(state.sliceDoc(node.from, node.from + 20));
+        return open ? { from: node.from + open[0].length, to: node.to - open[0].length + 2 } : null;
+      }
+    }),
+    styleTags({
+      'if unless else elseif then switch when for while do return break continue in': t.controlKeyword,
+      'class extends local export import from using': t.definitionKeyword,
+      with: t.keyword,
+      'and or not': t.operatorKeyword,
+      'self super Self': t.self,
+      'SelfMember/@ SelfMember/PropertyName': t.special(t.variableName),
+      Boolean: t.bool,
+      Nil: t.null,
+      Number: t.number,
+      String: t.string,
+      Escape: t.escape,
+      'InterpolationStart InterpolationEnd': t.special(t.brace),
+      LineComment: t.lineComment,
+      BlockComment: t.blockComment,
+      VariableName: t.variableName,
+      Builtin: t.standard(t.variableName),
+      StandardModule: t.namespace,
+      VariableDefinition: t.definition(t.variableName),
+      'ClassDeclaration/VariableDefinition': t.definition(t.className),
+      'ClassDeclaration/VariableName': t.className,
+      PropertyName: t.propertyName,
+      'PropertyDefinition ShorthandProperty/VariableName': t.definition(t.propertyName),
+      'CallExpression/VariableName ImplicitCall/VariableName': t.function(t.variableName),
+      'CallExpression/MemberExpression/PropertyName ImplicitCall/MemberExpression/PropertyName': t.function(t.propertyName),
+      'MethodCall/PropertyName WithMember/PropertyName': t.function(t.propertyName),
+      ArithOp: t.arithmeticOperator,
+      BitOp: t.bitwiseOperator,
+      CompareOp: t.compareOperator,
+      ConcatOp: t.operator,
+      UpdateOp: t.updateOperator,
+      '=': t.definitionOperator,
+      '-> =>': t.function(t.punctuation),
+      '"#" "*" "^" "..."': t.operator,
+      '"!" "\\\\" "."': t.derefOperator,
+      ', ;': t.separator,
+      ':': t.punctuation,
+      '( )': t.paren,
+      '[ ]': t.squareBracket,
+      '{ }': t.brace
+    })
+  ]
+});
 
 /**
- * Enhanced StreamParser for MoonScript lexical highlighting rules.
+ * The MoonScript language, with a Lezer parser and the language data that
+ * the editor reads: comments, brackets, indentation and completion.
  */
-export const moonscriptStreamParser: StreamParser<MoonScriptParserState> = {
+export const moonscriptLanguage = LRLanguage.define({
   name: 'moonscript',
+  parser: moonscriptParser,
   languageData: {
     commentTokens: { line: '--', block: { open: '--[[', close: ']]' } },
-    closeBrackets: { brackets: ['(', '[', '{', '"', "'", '`'] },
+    closeBrackets: { brackets: ['(', '[', '{', '"', "'"] },
     indentOnInput: /^\s*(else|elseif|when)\b/,
     autocomplete: moonscriptCompletionSource
-  },
-
-  startState(): MoonScriptParserState {
-    return {
-      inBlockComment: false,
-      blockCommentClose: ']]',
-      inLongString: false,
-      longStringClose: ']]'
-    };
-  },
-
-  copyState(state: MoonScriptParserState): MoonScriptParserState {
-    return { ...state };
-  },
-
-  token(stream, state) {
-    // 1. Handle active multiline block comment
-    if (state.inBlockComment) {
-      if (stream.skipTo(state.blockCommentClose)) {
-        stream.match(state.blockCommentClose);
-        state.inBlockComment = false;
-      } else {
-        stream.skipToEnd();
-      }
-      return 'comment';
-    }
-
-    // 2. Handle active multiline long string
-    if (state.inLongString) {
-      if (stream.skipTo(state.longStringClose)) {
-        stream.match(state.longStringClose);
-        state.inLongString = false;
-      } else {
-        stream.skipToEnd();
-      }
-      return 'string';
-    }
-
-    // 3. Whitespace
-    if (stream.eatSpace()) return null;
-
-    // 4. Block comments --[[ ... ]] or --[=[ ... ]=]
-    if (stream.match(/--\[=*\[/)) {
-      const match = stream.current();
-      const equalsCount = match.length - 4;
-      state.inBlockComment = true;
-      state.blockCommentClose = ']' + '='.repeat(equalsCount) + ']';
-      if (stream.skipTo(state.blockCommentClose)) {
-        stream.match(state.blockCommentClose);
-        state.inBlockComment = false;
-      } else {
-        stream.skipToEnd();
-      }
-      return 'comment';
-    }
-
-    // 5. Line comments (-- comment)
-    if (stream.match('--')) {
-      stream.skipToEnd();
-      return 'comment';
-    }
-
-    // 6. Long strings [[ ... ]] or [=[ ... ]=]
-    if (stream.match(/\[=*\[/)) {
-      const match = stream.current();
-      const equalsCount = match.length - 2;
-      state.inLongString = true;
-      state.longStringClose = ']' + '='.repeat(equalsCount) + ']';
-      if (stream.skipTo(state.longStringClose)) {
-        stream.match(state.longStringClose);
-        state.inLongString = false;
-      } else {
-        stream.skipToEnd();
-      }
-      return 'string';
-    }
-
-    // 7. Backtick exec command strings `...`
-    if (stream.match(/`([^`\\]|\\.)*`/)) {
-      return 'string.special';
-    }
-
-    // 8. Quoted strings "..." and '...'
-    if (stream.match(/"(?:[^\\]|\\.)*"/)) return 'string';
-    if (stream.match(/'(?:[^\\]|\\.)*'/)) return 'string';
-
-    // 9. Hexadecimal and scientific numbers
-    if (stream.match(/0x[0-9a-fA-F]+(\.[0-9a-fA-F]+)?([pP][-+]?\d+)?/)) return 'number';
-    if (stream.match(/\b\d+(\.\d+)?([eE][-+]?\d+)?\b/)) return 'number';
-
-    // 10. Instance and Class Variables (@field, @@class_field, @ alone)
-    if (stream.match(/@@[a-zA-Z_]\w*/)) return 'variableName.special';
-    if (stream.match(/@[a-zA-Z_]\w*/)) return 'variableName.special';
-    if (stream.match(/@/)) return 'variableName.special';
-
-    // 11. Function arrows -> and =>
-    if (stream.match(/->|=>/)) return 'punctuation';
-
-    // 12. Shorthand table keys (:key) and key definitions (key:)
-    if (stream.match(/:[a-zA-Z_]\w*/)) return 'propertyName';
-    if (stream.match(/[a-zA-Z_]\w*:/)) return 'propertyName';
-
-    // 13. Operators
-    if (stream.match(/\.\.=?|[-+*/%^#=<>&|~!:]+/)) return 'operator';
-
-    // 14. Brackets and Punctuation
-    if (stream.match(/[()[\]{},;]/)) return 'punctuation';
-
-    // 15. Identifiers, Keywords, Atoms, Builtins, Modules
-    if (stream.match(/[a-zA-Z_]\w*/)) {
-      const word = stream.current();
-      if (moonscriptKeywords.has(word)) return 'keyword';
-      if (moonscriptAtoms.has(word)) return 'atom';
-      if (moonscriptBuiltins.has(word)) return 'builtin';
-      if (moonscriptStandardModules.has(word)) return 'namespace';
-      if (definitionKind(stream.string, stream.start, stream.pos)) return 'variableName.definition';
-      return 'variableName';
-    }
-
-    // Advance 1 char if no rule matched
-    stream.next();
-    return null;
   }
-};
+});
+
+// Lines that end like these open an indented block on the next line.
+const opensBlock = /(->|=>|[=:([{,]|\b(else|do|then))\s*(--.*)?$/;
+const startsBlock = /^\s*(if|unless|elseif|for|while|switch|when|with|class)\b(?!.*\bthen\b)/;
+
+function indentOf(text: string, unit: number) {
+  return /^\s*/.exec(text)![0].replace(/\t/g, ' '.repeat(unit)).length;
+}
 
 /**
- * CodeMirror 6 StreamLanguage instance for MoonScript with language configuration
+ * Indentation follows the line before: one level deeper after a line that
+ * opens a block, and one level back for a closing bracket. A line that starts
+ * with `else`, `elseif` or `when` lines up with the `if` or `when` above it.
  */
-export const moonscriptLanguage = StreamLanguage.define(moonscriptStreamParser);
+export function moonscriptIndent(state: EditorState, pos: number): number | null {
+  const line = state.doc.lineAt(pos);
+  const unit = getIndentUnit(state);
+  let prev = line.number - 1;
+  while (prev >= 1 && /^\s*(--.*)?$/.test(state.doc.line(prev).text)) prev--;
+  if (prev < 1) return 0;
+  const before = state.doc.line(prev).text;
+  const base = indentOf(before, unit);
+  const after = state.sliceDoc(pos, line.to);
+
+  const keyword = /^\s*(else|elseif|when)\b/.exec(after);
+  if (keyword) {
+    const openers = keyword[1] == 'when' ? /^\s*(when|switch)\b/ : /^\s*(if|unless|elseif|when)\b/;
+    let limit = base;
+    for (let n = prev; n >= 1; n--) {
+      const text = state.doc.line(n).text;
+      if (/^\s*(--.*)?$/.test(text)) continue;
+      const indent = indentOf(text, unit);
+      if (indent > limit) continue;
+      limit = indent;
+      const opener = openers.exec(text);
+      if (opener) return opener[1] == 'switch' ? indent + unit : indent;
+    }
+    return base;
+  }
+
+  let indent = opensBlock.test(before) || startsBlock.test(before) ? base + unit : base;
+  if (/^\s*[\])}]/.test(after)) indent = Math.max(0, indent - unit);
+  return indent;
+}
+
+export const moonscriptIndentService = indentService.of((context, pos) => moonscriptIndent(context.state, pos));
