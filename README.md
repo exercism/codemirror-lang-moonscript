@@ -8,7 +8,7 @@
 ## Features
 
 - 🎨 **Lexical Syntax Highlighting**: Full grammar support for MoonScript & Lua keywords, multiline comments (`--[[ ... ]]`), multiline strings (`[[ ... ]]`), backtick command execution (``` `...` ```), hex/scientific numbers, instance variables (`@field`, `@@class`), shorthand keys (`:key`), and function arrows (`->`, `=>`).
-- ⚡ **Smart Autocompletion**: Integrated completion provider for keywords, standard library namespaces (`math.`, `string.`, `table.`, `io.`, `os.`, `coroutine.`), snippet completions (`class`, `switch`, `for in *`, `with`, `->`), and document variables.
+- ⚡ **Smart Autocompletion**: Integrated completion provider for keywords, standard library namespaces (`math.`, `string.`, `table.`, `io.`, `os.`, `coroutine.`), snippet completions (`class`, `function`, `if`, `while`, `switch`, `for in *`, `with`, `->`), string methods after `\`, the current class's members after `@`, and the names declared in scope at the cursor. Nothing is offered inside strings or comments.
 - 📐 **Indentation & Block Folding**: Custom indentation-based `foldService` for collapsing class definitions, functions, multiline tables, and comments.
 - 🔍 **Syntax Diagnostic Linter**: Built-in linter checking for unclosed strings, bracket/brace mismatches (`()`, `[]`, `{}`), and mixed tab/space indentation.
 - 💬 **Comment Toggling**: Configured `commentTokens` for line (`--`) and block (`--[[` / `]]`) toggling via editor shortcuts.

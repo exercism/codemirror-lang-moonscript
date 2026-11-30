@@ -1,5 +1,6 @@
 import { StreamLanguage, StreamParser } from '@codemirror/language';
 import { moonscriptCompletionSource } from './completion';
+import { definitionKind } from './definitions';
 import {
   moonscriptKeywords,
   moonscriptAtoms,
@@ -146,6 +147,7 @@ export const moonscriptStreamParser: StreamParser<MoonScriptParserState> = {
       if (moonscriptAtoms.has(word)) return 'atom';
       if (moonscriptBuiltins.has(word)) return 'builtin';
       if (moonscriptStandardModules.has(word)) return 'namespace';
+      if (definitionKind(stream.string, stream.start, stream.pos)) return 'variableName.definition';
       return 'variableName';
     }
 
