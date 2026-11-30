@@ -1,0 +1,88 @@
+# Function with a parameter and an expression body
+
+is_divisible_by = (num) -> year % num == 0
+
+==>
+
+Program(Assignment(VariableDefinition,"=",Function(ParamList("(",VariableDefinition,")"),"->",BinaryExpression(BinaryExpression(VariableName,ArithOp,VariableName),CompareOp,Number))))
+
+# Function with a block body and a default parameter
+
+add = (a, b = 1) ->
+  sum = a + b
+  sum
+
+==>
+
+Program(Assignment(VariableDefinition,"=",Function(ParamList("(",VariableDefinition,",",VariableDefinition,"=",Number,")"),"->",Block(Assignment(VariableDefinition,"=",BinaryExpression(VariableName,ArithOp,VariableName)),ExpressionStatement(VariableName)))))
+
+# Bound function, self parameters and varargs
+
+f = (@name, ...) => select '#', ...
+
+==>
+
+Program(Assignment(VariableDefinition,"=",Function(ParamList("(",SelfMember("@",PropertyName),",","...",")"),"=>",ImplicitCall(VariableName(Builtin),ImplicitArgs(String,",","...")))))
+
+# Destructured parameter
+
+new: ({:x, :y}) => @x = x
+
+==>
+
+Program(ImplicitObject(Property(PropertyDefinition,":",Function(ParamList("(",TableExpression("{",ShorthandProperty(":",VariableName),",",ShorthandProperty(":",VariableName),"}"),")"),"=>",Assignment(SelfMember("@",PropertyName),"=",VariableName)))))
+
+# Calls with parentheses, bang and implicit arguments
+
+foo(1, 2)
+bar!
+print a, b
+table.insert res, ' '
+
+==>
+
+Program(ExpressionStatement(CallExpression(VariableName,ArgList("(",Number,",",Number,")"))),ExpressionStatement(CallExpression(VariableName,"!")),ExpressionStatement(ImplicitCall(VariableName(Builtin),ImplicitArgs(VariableName,",",VariableName))),ExpressionStatement(ImplicitCall(MemberExpression(VariableName(StandardModule),".",PropertyName),ImplicitArgs(VariableName,",",String))))
+
+# Method calls with a backslash
+
+s = c\lower!\byte!
+inst = instructions\sub(i, i)
+phrase\gmatch '.'
+
+==>
+
+Program(Assignment(VariableDefinition,"=",CallExpression(MethodCall(CallExpression(MethodCall(VariableName,"\\",PropertyName),"!"),"\\",PropertyName),"!")),Assignment(VariableDefinition,"=",CallExpression(MethodCall(VariableName,"\\",PropertyName),ArgList("(",VariableName,",",VariableName,")"))),ExpressionStatement(ImplicitCall(MethodCall(VariableName,"\\",PropertyName),ImplicitArgs(String))))
+
+# Unary minus as an argument
+
+@add -minutes
+
+==>
+
+Program(ExpressionStatement(ImplicitCall(SelfMember("@",PropertyName),ImplicitArgs(UnaryExpression(ArithOp,VariableName)))))
+
+# Function as an argument
+
+table.sort students, (a, b) -> a[2] < b[2]
+
+==>
+
+Program(ExpressionStatement(ImplicitCall(MemberExpression(VariableName(StandardModule),".",PropertyName),ImplicitArgs(VariableName,",",Function(ParamList("(",VariableDefinition,",",VariableDefinition,")"),"->",BinaryExpression(IndexExpression(VariableName,"[",Number,"]"),CompareOp,IndexExpression(VariableName,"[",Number,"]")))))))
+
+# Arguments continued on the next line
+
+assert.are.same expected,
+  actual
+
+==>
+
+Program(ExpressionStatement(ImplicitCall(MemberExpression(MemberExpression(VariableName(Builtin),".",PropertyName),".",PropertyName),ImplicitArgs(VariableName,",",ArgBlock(VariableName)))))
+
+# Call with a for expression as its argument
+
+math.min table.unpack for i = 1, r do mat[i][j]
+
+==>
+
+Program(ExpressionStatement(ImplicitCall(MemberExpression(VariableName(StandardModule),".",PropertyName),ImplicitArgs(ImplicitCall(MemberExpression(VariableName(StandardModule),".",PropertyName),ImplicitArgs(ForExpression(for,VariableDefinition,"=",Number,",",VariableName,do,IndexExpression(IndexExpression(VariableName,"[",VariableName,"]"),"[",VariableName,"]"))))))))
+

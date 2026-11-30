@@ -3,6 +3,8 @@ import { EditorState } from '@codemirror/state';
 
 /**
  * Custom fold service for MoonScript indentation blocks, block comments, and multiline strings.
+ * `moonscriptLanguage` folds from its syntax tree, so `moonscript()` doesn't
+ * include this service. It stays exported for code that uses the stream parser.
  */
 export const moonscriptFoldService = foldService.of((state: EditorState, lineStart: number, lineEnd: number) => {
   const line = state.doc.lineAt(lineStart);

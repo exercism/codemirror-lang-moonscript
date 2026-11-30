@@ -173,3 +173,7 @@ dist
 
 # Finder (MacOS) folder config
 .DS_Store
+
+# Generated from src/moonscript.grammar by `npm run grammar`
+src/parser.ts
+src/parser.terms.ts

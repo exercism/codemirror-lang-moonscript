@@ -1,0 +1,386 @@
+@precedence {
+  member,
+  call,
+  prefix @right,
+  power @right,
+  times @left,
+  plus @left,
+  concat @right,
+  shift @left,
+  bitand @left,
+  bitxor @left,
+  bitor @left,
+  compare @left,
+  and @left,
+  or @left,
+  implicit @right,
+  assign @right,
+  fn @right,
+  else @right,
+  ctrl @right,
+  stmt @left
+}
+
+@top Program { body? }
+
+body { sep* statement (sep+ statement)* sep* | sep+ }
+
+sep { newline | ";" }
+
+Block { indent body? dedent }
+
+statement {
+  simpleStatement (!stmt decorator)?
+}
+
+simpleStatement {
+  ExpressionStatement { exprList } |
+  Assignment |
+  Update |
+  ImplicitObject |
+  jumpStatement |
+  LocalStatement |
+  ExportStatement |
+  ImportStatement
+}
+
+decorator {
+  IfDecorator |
+  CompFor
+}
+
+IfDecorator { (kw<"if"> | kw<"unless">) expression (!else kw<"else"> expression)? }
+
+exprList { expression (!implicit "," expression)* }
+
+Assignment { exprList "=" assignValue }
+
+assignValue { exprList | ImplicitObject | TableBlock }
+
+Update {
+  expression (UpdateOp | updateKeyword) expression
+}
+
+BreakStatement { kw<"break"> }
+
+ContinueStatement { kw<"continue"> }
+
+ReturnStatement { kw<"return"> (exprList | ImplicitObject)? ~retctl }
+
+LocalStatement { kw<"local"> ("*" | "^" | declName ("," declName)* ("=" assignValue)?) }
+
+ExportStatement {
+  kw<"export"> ("*" | "^" | ClassDeclaration | declName ("," declName)* ("=" assignValue)?)
+}
+
+ImportStatement {
+  kw<"import"> importName ("," importName)* kw<"from"> expression
+}
+
+importName { declName | "\\" declName }
+
+expression { value | control }
+
+control {
+  IfExpression |
+  ForExpression |
+  WhileExpression |
+  SwitchExpression |
+  WithExpression |
+  DoExpression |
+  ClassDeclaration
+}
+
+body1 { Block | lineBody }
+
+// A body on the same line as its `->`, `then` or `else` holds one expression,
+// assignment or jump.
+lineBody {
+  expression |
+  InlineAssignment[@name=Assignment] { primary (targetComma primary)* !assign "=" expression (!assign "," expression)* } |
+  InlineUpdate[@name=Update] { primary !assign UpdateOp expression } |
+  jumpStatement
+}
+
+IfExpression {
+  ~retctl (kw<"if"> | kw<"unless">) condition thenBody
+  (!else kw<"elseif"> condition thenBody)*
+  (!else kw<"else"> body1)?
+}
+
+condition { expression ("=" expression)? }
+
+thenBody { Block | kw<"then"> lineBody | jumpStatement }
+
+jumpStatement { ReturnStatement | BreakStatement | ContinueStatement }
+
+doBody { Block | kw<"do"> body1 }
+
+ForExpression { ~retctl kw<"for"> forHead doBody }
+
+forHead {
+  declName "=" expression "," expression ("," expression)? |
+  forName ("," forName)* kw<"in"> (Splat | exprList)
+}
+
+forName { declName | TableExpression }
+
+Splat { "*" expression }
+
+CompFor { kw<"for"> forHead (WhenClause { kw<"when"> expression } | kw<"for"> forHead)* }
+
+WhileExpression { kw<"while"> condition doBody }
+
+DoExpression { ~retctl kw<"do"> Block }
+
+WithExpression { kw<"with"> condition doBody }
+
+SwitchExpression { kw<"switch"> expression kw<"do">? SwitchBody }
+
+SwitchBody {
+  indent WhenClause (sep+ WhenClause)* (sep* ElseClause)? sep* dedent
+}
+
+// `when 1 then error "x" if n > 1` can end with a decorator.
+WhenClause { kw<"when"> exprList (thenBody | kw<"then"> lineBody !stmt IfDecorator) }
+
+ElseClause { kw<"else"> body1 }
+
+ClassDeclaration {
+  kw<"class"> (!ctrl declName)? (kw<"extends"> expression)? (!ctrl ClassBody)?
+}
+
+ClassBody { indent body? dedent }
+
+value {
+  primary |
+  UnaryExpression |
+  BinaryExpression |
+  Function |
+  ImplicitCall |
+  ImplicitMethodCall |
+  WithMethodCall
+}
+
+primary {
+  VariableName |
+  VariableDefinition |
+  Number |
+  String |
+  @specialize[@name=Boolean]<identifier, "true" | "false"> |
+  nil |
+  Self |
+  SelfMember |
+  kw<"super"> |
+  "..." |
+  TableExpression |
+  ListComprehension |
+  ParenthesizedExpression |
+  MemberExpression |
+  MethodCall |
+  CallExpression |
+  IndexExpression |
+  WithMember
+}
+
+Self { kw<"self"> | "@" | "@@" }
+
+SelfMember { atProp PropertyName }
+
+MemberExpression { primary !member "." PropertyName }
+
+// Inside `with`, `.name` and `\name!` refer to the object.
+WithMember { "." PropertyName | "\\" PropertyName (ArgList | "!") }
+
+WithMethodCall[@name=WithMember] { "\\" PropertyName !implicit ImplicitArgs }
+
+MethodCall { primary !member "\\" PropertyName (ArgList | "!")? }
+
+ImplicitMethodCall[@name=MethodCall] { primary !member "\\" PropertyName !implicit ImplicitArgs }
+
+CallExpression { primary !call (ArgList | "!") }
+
+IndexExpression { primary !call indexBracket indexContent "]" }
+
+indexContent { expression | expression? "," expression? ("," expression)? }
+
+ImplicitCall { primary !implicit ImplicitArgs }
+
+ArgList { callParen argContent? ")" }
+
+ImplicitArgs { (arg | ForArgument) (!implicit "," arg)* ("," (!implicit ArgBlock)?)? }
+
+// `f for i = 1, n do i` passes the loop's values to f.
+ForArgument[@name=ForExpression] { forDo forHead kw<"do"> body1 }
+
+ArgBlock { indent argItems dedent }
+
+arg { value | Property | ShorthandProperty }
+
+argContent { argItems | indent argItems dedent }
+
+argItems { argItem (listSep argItem)* listSep? }
+
+argItem { expression | Property | ShorthandProperty }
+
+listSep { "," newline? | newline }
+
+TableExpression { "{" tableContent? "}" }
+
+tableContent { tableItems CompFor? | indent tableItems dedent }
+
+tableItems { tableItem (listSep tableItem)* listSep? }
+
+tableItem { value | Property | ShorthandProperty }
+
+ListComprehension { "[" expression CompFor "]" }
+
+TableBlock { indent tableLine (sep+ tableLine)* sep* dedent }
+
+tableLine { tableItem ("," tableItem)* ","? }
+
+ImplicitObject { Property (!implicit "," Property)* }
+
+Property {
+  propertyKey ":" (expression | TableBlock)
+}
+
+propertyKey {
+  PropertyDefinition |
+  String |
+  SelfMember |
+  "[" expression "]"
+}
+
+ShorthandProperty { shorthandColon VariableName }
+
+ParenthesizedExpression { "(" (exprList | indent exprList newline? dedent) ")" }
+
+UnaryExpression {
+  (kw<"not"> | unaryMinus | "#") !prefix value
+}
+
+BinaryExpression {
+  value !power ArithOp<"^"> value |
+  value !times ArithOp<"*" | "/" | "//" | "%"> value |
+  value !plus (ArithOp<"+"> | minus) value |
+  value !concat ConcatOp<".."> value |
+  value !shift BitOp<"<<" | ">>"> value |
+  value !bitand BitOp<"&"> value |
+  value !bitxor BitOp<"~"> value |
+  value !bitor BitOp<"|"> value |
+  value !compare CompareOp<"==" | "!=" | "~=" | "<" | ">" | "<=" | ">="> value |
+  value !and kw<"and"> value |
+  value !or kw<"or"> value
+}
+
+Function {
+  ParamList? ("->" | "=>") (!fn body1)?
+}
+
+ParamList {
+  paramOpen (param ("," newline? param)* ","?)? (kw<"using"> (nil | declName ("," declName)*))? ")"
+}
+
+param {
+  (declName | selfParam | SelfMember | TableExpression) ("=" expression)? |
+  "..."
+}
+
+@skip {} {
+  String[isolate] {
+    singleString |
+    LongString |
+    stringStart (stringContent | Escape | Interpolation)* stringEnd
+  }
+}
+
+Interpolation { InterpolationStart exprList? InterpolationEnd }
+
+nil { @specialize[@name=Nil]<identifier, "nil"> }
+
+// `print` and `math` are names like any other, with their own nodes inside
+// so that they can be highlighted as builtins.
+VariableName { identifier | Builtin { builtinName } | StandardModule { moduleName } }
+
+VariableDefinition { defIdentifier }
+
+declName[@name=VariableDefinition] { identifier }
+
+PropertyDefinition { identifier | keywordKey }
+
+selfParam[@name=VariableDefinition] { kw<"self"> }
+
+PropertyName { word }
+
+kw<term> { @specialize[@name={term}]<identifier, term> }
+
+@skip { space | lineSkip | LineComment | BlockComment }
+
+@context trackIndent from "./tokens"
+
+@external tokens longBrackets from "./tokens" { LongString, BlockComment }
+
+@external tokens layout from "./tokens" { newline, indent, dedent, lineSkip }
+
+@external tokens operators from "./tokens" {
+  unaryMinus[@name=ArithOp],
+  callParen[@name="("],
+  paramOpen[@name="("],
+  indexBracket[@name="["],
+  atProp[@name="@"],
+  shorthandColon[@name=":"]
+}
+
+@external tokens definitions from "./tokens" { defIdentifier, targetComma[@name=","], forDo[@name=for], keywordKey, updateKeyword[@name=UpdateOp], builtinName, moduleName }
+
+@local tokens {
+  stringEnd { '"' }
+  InterpolationStart[closedBy=InterpolationEnd] { "#{" }
+  Escape { "\\" _ }
+  @else stringContent
+}
+
+@tokens {
+  space[@export] { $[ \t]+ }
+
+  identifierChar { @asciiLetter | $[_\u{a1}-\u{10ffff}] }
+
+  identifier { identifierChar (identifierChar | @digit)* }
+
+  word { identifier }
+
+  Number {
+    (@digit+ ("." @digit*)? | "." @digit+) (("e" | "E") ("+" | "-")? @digit+)? |
+    "0" $[xX] $[0-9a-fA-F]+ ("." $[0-9a-fA-F]*)? (("p" | "P") ("+" | "-")? @digit+)?
+  }
+
+  LineComment[isolate] { "--" ![\n]* }
+
+  minus[@name=ArithOp] { "-" }
+
+  @precedence { LineComment, minus }
+
+  singleString { "'" (![\\'] | "\\" _)* "'" }
+
+  stringStart { '"' }
+
+  InterpolationEnd[openedBy=InterpolationStart] { "}" }
+
+  ArithOp<expr> { expr }
+  BitOp<expr> { expr }
+  CompareOp<expr> { expr }
+  ConcatOp<expr> { expr }
+  UpdateOp { "+=" | "-=" | "*=" | "/=" | "//=" | "%=" | "^=" | "..=" | "&=" | "|=" | "<<=" | ">>=" }
+
+  "("[@export=ParenL] ")"[@export=ParenR]
+  "["[@export=BracketL] "]"[@export=BracketR]
+  "{"[@export=BraceL] "}"[@export=BraceR]
+
+  @precedence { Number, "." }
+
+  "=" "->" "=>" "." ".." "..." "," ";" ":" "@" "@@" "\\" "!"
+  "#" "*" "^"
+}
+
+@detectDelim
