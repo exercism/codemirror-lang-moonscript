@@ -2,6 +2,7 @@ import test, { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { EditorState } from '@codemirror/state';
 import { CompletionContext } from '@codemirror/autocomplete';
+import { ensureSyntaxTree } from '@codemirror/language';
 import { EditorView } from '@codemirror/view';
 import {
   moonscript,
@@ -121,6 +122,28 @@ describe('MoonScript Language Support Plugin', () => {
       assert.equal(tokenizeLine('math')[0].style, 'namespace');
     });
 
+    it('tokenizes declared names as definitions', () => {
+      const styleOf = (code: string, word: string) =>
+        tokenizeLine(code).find((t) => t.text === word)?.style;
+
+      assert.equal(styleOf('total = 0', 'total'), 'variableName.definition');
+      assert.equal(styleOf('a, b = 1, 2', 'b'), 'variableName.definition');
+      assert.equal(styleOf('local count', 'count'), 'variableName.definition');
+      assert.equal(styleOf('class Point', 'Point'), 'variableName.definition');
+      assert.equal(styleOf('import insert from table', 'insert'), 'variableName.definition');
+      assert.equal(styleOf('for k, v in pairs t', 'v'), 'variableName.definition');
+      assert.equal(styleOf('add = (x, y = 1) -> x + y', 'y'), 'variableName.definition');
+    });
+
+    it('tokenizes uses of names as plain variables', () => {
+      const styleOf = (code: string, word: string) =>
+        tokenizeLine(code).find((t) => t.text === word)?.style;
+
+      assert.equal(styleOf('if total == 0', 'total'), 'variableName');
+      assert.equal(styleOf('t.total = 0', 'total'), 'variableName');
+      assert.equal(styleOf('foo(a, b)', 'b'), 'variableName');
+    });
+
     it('tokenizes function arrows and operators', () => {
       assert.equal(tokenizeLine('->')[0].style, 'punctuation');
       assert.equal(tokenizeLine('=>')[0].style, 'punctuation');
@@ -171,6 +194,106 @@ describe('MoonScript Language Support Plugin', () => {
     });
   });
 
+  describe('Scoped Autocompletion', () => {
+    // `|` marks the cursor.
+    function complete(source: string, explicit = false) {
+      const pos = source.indexOf('|');
+      const doc = source.slice(0, pos) + source.slice(pos + 1);
+      let state = EditorState.create({ doc, extensions: [moonscriptLanguage] });
+      // EditorState.create only parses for a short time, so finish the parse first.
+      ensureSyntaxTree(state, doc.length, 5000);
+      state = state.update({}).state;
+      return moonscriptCompletionSource(new CompletionContext(state, pos, explicit));
+    }
+
+    function labels(source: string, explicit = false) {
+      return (complete(source, explicit)?.options ?? []).map((opt) => opt.label);
+    }
+
+    it('offers names declared earlier in the file', () => {
+      const options = complete('total = 0\nclass Point\nsquare = (x) -> x * x\nto|')!.options;
+      assert.equal(options.find((opt) => opt.label === 'total')?.type, 'variable');
+      assert.equal(options.find((opt) => opt.label === 'Point')?.type, 'class');
+      assert.equal(options.find((opt) => opt.label === 'square')?.type, 'function');
+    });
+
+    it('offers parameters and loop variables only inside their block', () => {
+      const source = 'add = (left, right) ->\n  for item in *right\n    i|\n  l\nx';
+      assert.ok(labels(source).includes('left'));
+      assert.ok(labels(source).includes('item'));
+
+      const after = 'add = (left, right) ->\n  for item in *right\n    print item\n  |';
+      assert.ok(labels(after, true).includes('left'));
+      assert.ok(!labels(after, true).includes('item'));
+
+      const outside = 'add = (left, right) ->\n  left + right\n|';
+      assert.ok(labels(outside, true).includes('add'));
+      assert.ok(!labels(outside, true).includes('left'));
+    });
+
+    it('offers variables only inside the block that declares them', () => {
+      const source = 'f = ->\n  inner = 1\n  in|';
+      assert.ok(labels(source).includes('inner'));
+
+      const later = 'f = ->\n  inner = 1\ng = ->\n  in|';
+      assert.ok(!labels(later).includes('inner'));
+    });
+
+    it('leaves out names declared later and words that are only used', () => {
+      const result = labels('print undeclared\nfi|\nfinal = 1');
+      assert.ok(!result.includes('final'));
+      assert.ok(!result.includes('undeclared'));
+    });
+
+    it('offers names from import, local and for', () => {
+      const result = labels('import insert, remove from table\nlocal count\nfor i = 1, 3\n  |', true);
+      assert.ok(result.includes('insert'));
+      assert.ok(result.includes('remove'));
+      assert.ok(result.includes('count'));
+      assert.ok(result.includes('i'));
+    });
+
+    it('offers nothing inside strings and comments', () => {
+      assert.equal(complete('x = "to|"'), null);
+      assert.equal(complete('x = "unclosed to|'), null);
+      assert.equal(complete('x = 1 -- to|'), null);
+      assert.equal(complete('--[[\n  to|\n]]'), null);
+      assert.equal(complete('s = [[\nto|'), null);
+      assert.ok(complete('x = "done" .. to|'));
+    });
+
+    it('offers the members of the enclosing class after @', () => {
+      const source = [
+        'class Counter',
+        '  @instances: 0',
+        '  new: (start) =>',
+        '    @count = start',
+        '  increment: =>',
+        '    @|'
+      ].join('\n');
+      const options = complete(source, true)!.options;
+      assert.equal(options.find((opt) => opt.label === '@increment')?.type, 'method');
+      assert.ok(options.some((opt) => opt.label === '@count'));
+      assert.ok(options.some((opt) => opt.label === '@@instances'));
+      assert.ok(!options.some((opt) => opt.label === '@new'));
+    });
+
+    it('offers string methods after a backslash', () => {
+      const result = complete('name = "moon"\nname\\up|');
+      assert.ok(result);
+      assert.equal(result.from, 'name = "moon"\nname\\'.length);
+      assert.ok(result.options.some((opt) => opt.label === 'upper'));
+    });
+
+    it('offers the Lua 5.5 utf8 library and snippets for common blocks', () => {
+      assert.ok(labels('utf8.|', true).includes('codepoint'));
+      const result = labels('wh|');
+      assert.ok(result.includes('while'));
+      assert.ok(result.includes('if'));
+      assert.ok(result.includes('function'));
+    });
+  });
+
   describe('Syntax Diagnostics Linter', () => {
     it('detects unclosed quotes and unmatched brackets', () => {
       const state = EditorState.create({
@@ -178,7 +301,8 @@ describe('MoonScript Language Support Plugin', () => {
         extensions: [moonscript()]
       });
 
-      const view = new EditorView({ state });
+      // The lint source only reads the view's state, and a real EditorView needs a DOM.
+      const view = { state } as EditorView;
       const diagnostics = moonscriptLintSource(view);
 
       assert.ok(diagnostics.length > 0);
